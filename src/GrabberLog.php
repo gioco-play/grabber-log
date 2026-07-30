@@ -73,6 +73,11 @@ class GrabberLog
     private $lastLogTmp = [];
 
     /**
+     * @var float|null running() 開始時的 microtime，用於計算 exec_time
+     */
+    private $execStartTime;
+
+    /**
      * @var string
      */
     private $operatorCode;
@@ -149,6 +154,8 @@ class GrabberLog
      */
     public function running(string $start, array $extraParams = [])
     {
+        $this->execStartTime = microtime(true);
+
         $defaultData = [
             'vendor_code' => $this->vendorCode,
             'agent' => $this->agent,
@@ -187,6 +194,8 @@ class GrabberLog
      */
     public function fail($extraParams = [], $options = [])
     {
+        $execTime = $this->calcExecTime();
+
         // 判斷是否維護
         $maintain = false;
         if (!empty($options['maintain']) && gettype($options['maintain']) == 'boolean') {
@@ -273,6 +282,10 @@ class GrabberLog
             ];
         }
 
+        if ($execTime !== null) {
+            $grabberUpdateField['exec_time'] = $execTime;
+        }
+
         $this->grabberDb->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
             $grabberUpdateField,
             $extraParams
@@ -287,11 +300,18 @@ class GrabberLog
      */
     public function complete($extraParams = [])
     {
+        $updateField = [
+            'status' => 'complete',
+            'updated_at' => new UTCDateTime()
+        ];
+
+        $execTime = $this->calcExecTime();
+        if ($execTime !== null) {
+            $updateField['exec_time'] = $execTime;
+        }
+
         $this->grabberDb->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
-            [
-                'status' => 'complete',
-                'updated_at' => new UTCDateTime()
-            ],
+            $updateField,
             $extraParams
         ));
     }
@@ -330,6 +350,18 @@ class GrabberLog
     {
         $filter['status'] = ['$ne' => 'running']; // 只找非 running 的
         return $this->lastLog($filter);
+    }
+
+    /**
+     * 計算執行秒數 (含小數)，若未曾呼叫過 running() 則回傳 null
+     * @return float|null
+     */
+    private function calcExecTime(): ?float
+    {
+        if ($this->execStartTime === null) {
+            return null;
+        }
+        return round(microtime(true) - $this->execStartTime, 3);
     }
 
     /**

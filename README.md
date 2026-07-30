@@ -86,6 +86,7 @@ $grabberLog->running($start, $extraParams);
 ```php
 $grabberLog->complete($extraParams);
 ```
+> 呼叫時會自動計算並寫入 `exec_time` 欄位（單位：秒，含小數），計算自上次呼叫 `running()` 起的耗時
 ### 參數說明
 | 參數 | 類型 | 說明 |
 | - | - | - |
@@ -97,6 +98,7 @@ $grabberLog->complete($extraParams);
 ```php
 $grabberLog->fail($extraParams, $options);
 ```
+> 呼叫時會自動計算並寫入 `exec_time` 欄位（單位：秒，含小數），計算自上次呼叫 `running()` 起的耗時
 ### 參數說明
 | 參數 | 類型    | 說明            |
 | --- |-------|---------------|
