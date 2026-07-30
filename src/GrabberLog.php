@@ -4,6 +4,7 @@ namespace GiocoPlus\GrabberLog;
 
 use Carbon\Carbon;
 use GiocoPlus\Mongodb\MongoDb;
+use GiocoPlus\PrismPlus\Repository\DbManager;
 use Hyperf\Utils\ApplicationContext;
 use MongoDB\BSON\UTCDateTime;
 
@@ -12,9 +13,9 @@ class GrabberLog
     /**
      * @var MongoDb
      */
-    protected $mongodb;
+    protected $grabberDb;
 
-    protected $collectionName = "grabber_log";
+    protected $collectionName = "grab_jobs";
 
     /**
      * @var string 遊戲商代碼
@@ -33,11 +34,6 @@ class GrabberLog
      * @var string 注單類型
      */
     private $recordType;
-
-    /**
-     * @var string
-     */
-    private $lineNotifyToken;
 
     /**
      * @var string
@@ -62,11 +58,6 @@ class GrabberLog
     /**
      * @var bool
      */
-    private $enableLineNotify;
-
-    /**
-     * @var bool
-     */
     private $enableTelegram;
 
     /**
@@ -84,11 +75,6 @@ class GrabberLog
     /**
      * @var string
      */
-    private $mongodbPool = 'default';
-
-    /**
-     * @var string
-     */
     private $operatorCode;
 
     /**
@@ -99,11 +85,10 @@ class GrabberLog
      */
     public function __construct(string $vendorCode, array $options)
     {
-        if (! ApplicationContext::getContainer()->has(MongoDb::class)) {
-            throw new \Exception('Please make sure if there is "MongoDb" in the container');
+        if (! ApplicationContext::getContainer()->has(DbManager::class)) {
+            throw new \Exception('Please make sure if there is "DbManager" in the container');
         }
-        $this->mongodb = ApplicationContext::getContainer()->get(MongoDb::class);
-        $this->mongodb->setPool($this->mongodbPool);
+        $this->grabberDb = ApplicationContext::getContainer()->get(DbManager::class)->grabberDb();
 
         $this->vendorCode = $vendorCode;
 
@@ -114,10 +99,6 @@ class GrabberLog
         $this->failCountNotify = intval($options['fail_count_notify']);
 
         // 根據是否有各平台 token 判斷是否發送通知
-//        if (! empty(env("LINE_NOTIFY_ACCESS_TOKEN"))) {
-//            $this->lineNotifyToken = env("LINE_NOTIFY_ACCESS_TOKEN");
-//            $this->enableLineNotify = true;
-//        }
         if (! empty(env("DISCORD_WEBHOOK_URL"))) {
             $this->enableDiscord = true;
             $this->discordWebhookUrl = env("DISCORD_WEBHOOK_URL");
@@ -187,7 +168,7 @@ class GrabberLog
             ]);
         }
 
-        $this->grabberId = $this->mongodb->setPool($this->mongodbPool)->insert($this->collectionName, array_merge(
+        $this->grabberId = $this->grabberDb->insert($this->collectionName, array_merge(
             $defaultData,
             $extraParams,
             [
@@ -267,12 +248,6 @@ class GrabberLog
 
 
                 if ($sendNotify) {
-//                    if ($this->enableLineNotify) {
-//                        co(function () use ($message) {
-//                            $this->sendLineNotify($message);
-//                        });
-//                    }
-
                     if ($this->enableTelegram) {
                         co(function () use ($message) {
                             $this->sendTelegram($message);
@@ -299,7 +274,7 @@ class GrabberLog
             ];
         }
 
-        $this->mongodb->setPool($this->mongodbPool)->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
+        $this->grabberDb->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
             $grabberUpdateField,
             $extraParams
         ));
@@ -313,7 +288,7 @@ class GrabberLog
      */
     public function complete($extraParams = [])
     {
-        $this->mongodb->setPool($this->mongodbPool)->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
+        $this->grabberDb->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
             [
                 'status' => 'complete',
                 'updated_at' => new UTCDateTime()
@@ -346,7 +321,7 @@ class GrabberLog
         // 額外條件
         $mongoFilter = array_merge($mongoFilter, $filter);
 
-        $lastLog = $this->mongodb->setPool($this->mongodbPool)->fetchAll($this->collectionName, $mongoFilter, ['sort' => ['_id' => -1]]);
+        $lastLog = $this->grabberDb->fetchAll($this->collectionName, $mongoFilter, ['sort' => ['_id' => -1]]);
         $lastLog = (!empty($lastLog[0])) ? $lastLog[0] : null;
         $this->lastLogTmp = $lastLog;
         return $lastLog;
@@ -428,32 +403,6 @@ class GrabberLog
             "start" => $start,
             "end" => $end
         ];
-    }
-
-    /**
-     * 發送 Line Notify 訊息 (使用協程安全/非阻塞的 Guzzle Client)
-     *
-     * @param string $message
-     */
-    private function sendLineNotify(string $message)
-    {
-        $url = 'https://notify-api.line.me/api/notify';
-
-        try {
-            $clientFactory = ApplicationContext::getContainer()->get(\Hyperf\Guzzle\ClientFactory::class);
-            $client = $clientFactory->create(['timeout' => 10]);
-            $response = $client->post($url, [
-                'headers' => [
-                    'Authorization' => "Bearer {$this->lineNotifyToken}",
-                ],
-                'form_params' => [
-                    'message' => $message
-                ]
-            ]);
-            var_dump("line notify curl :". json_encode($response->getBody()->getContents()));
-        } catch (\Throwable $e) {
-            var_dump("line notify error :". $e->getMessage());
-        }
     }
 
     /**
