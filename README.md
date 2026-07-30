@@ -64,9 +64,6 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
 TELEGRAM_BOT_TOKEN=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ
 TELEGRAM_CHAT_ID=-100123456789
 TELEGRAM_TOPIC_ID=12  # Super Group 子主題/討論串 ID (選填)
-
-# Line Notify 通知 (選填)
-LINE_NOTIFY_ACCESS_TOKEN=your_line_notify_token
 ```
 
 ---
@@ -111,7 +108,7 @@ $grabberLog->fail($extraParams, $options);
 
 | 參數            | 類型           | 說明                                 |
 |---------------|--------------|------------------------------------|
-| error_message | string (500) | 若有此參數，將在發送通知（Telegram / Discord / Line Notify）時，將錯誤訊息一併送出 |
+| error_message | string (500) | 若有此參數，將在發送通知（Telegram / Discord）時，將錯誤訊息一併送出 |
 
 **$options**
 > 參數皆為選填
