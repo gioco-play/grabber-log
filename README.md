@@ -46,7 +46,7 @@ $grabberLog = new GrabberLog($vendorCode, $options);
 | agent | string | 代理 |
 | record_type | string | 注單類型 |
 | operator_code | string | 營商代碼 |
-| fail_count_notify | int | 錯誤次數達到時發送通知，通知環境請設定 `SERVICE_ENV` (未設定預設為 `unknown`) |
+| fail_count_notify | int | 錯誤次數達到時發送通知，通知環境請設定 `SERVICE_ENV` (未設定預設為 `unknown`)。未設定或設為 `0` 時不做頻率通知，僅在第 10 次、第 500 次以及之後每 2000 次通知 |
 
 ---
 

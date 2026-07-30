@@ -101,7 +101,7 @@ class GrabberLog
         $this->recordType = $options['record_type'] ?? '';
         $this->operatorCode = $options['operator_code'] ?? '';
 
-        $this->failCountNotify = intval($options['fail_count_notify']);
+        $this->failCountNotify = intval($options['fail_count_notify'] ?? 0);
 
         // 根據是否有各平台 token 判斷是否發送通知
         if (! empty(env("DISCORD_WEBHOOK_URL"))) {
@@ -236,7 +236,7 @@ class GrabberLog
                 $message .= sprintf("*❗ 拉單失敗次數：* %d \n", $failCount);
 
                 if ($failCount < $maxNotifyCount) {
-                    if ($failCount % $this->failCountNotify == 0) { // 餘數為 0 時，發送
+                    if ($this->failCountNotify > 0 && $failCount % $this->failCountNotify == 0) { // 餘數為 0 時，發送
                         $sendNotify = true;
                     } elseif ($failCount == 10) { // 預設第 10 次時皆通知
                         $sendNotify = true;
@@ -251,7 +251,7 @@ class GrabberLog
 
                 // 限制錯誤訊息長度，避免通知過長
                 $errorMsg = $extraParams['error_message'] ?? ($extraParams['error']['msg'] ?? '');
-                $errorMsg = substr($errorMsg, 0, 500); // 限制 500 字元
+                $errorMsg = mb_substr($errorMsg, 0, 500); // 限制 500 字元 (用 mb_ 避免切斷 UTF-8 導致 json_encode 失敗)
                 $message .= sprintf("```\n%s```", $this->escapeCode($errorMsg));
 
 
@@ -411,12 +411,16 @@ class GrabberLog
         if (!empty($lastLog)) {
             // 檢查最後一筆是否有時間差距
             $lastStartTime = Carbon::createFromFormat("Y-m-d H:i:s", $lastLog["start"], $carbonTimeZone);
-            $lastEndTime = Carbon::createFromFormat("Y-m-d H:i:s", $lastLog["end"], $carbonTimeZone);
 
-            $lastCheckTime = ($lastLog["status"] == 'complete') ? $lastEndTime : $lastStartTime;
+            // 只有 complete 且確實有 end 才以 end 為基準，否則一律用 start (紀錄可能沒寫入 end)
+            $useLastEnd = ($lastLog["status"] ?? '') == 'complete' && !empty($lastLog["end"]);
+            $lastCheckTime = $useLastEnd
+                ? Carbon::createFromFormat("Y-m-d H:i:s", $lastLog["end"], $carbonTimeZone)
+                : $lastStartTime;
+
             if ($lastCheckTime->lt($start)) {
                 $coverTimeRange = (!empty($options["coverTimeRang"])) ? $options["coverTimeRang"] : 1;
-                $start = ($lastLog["status"] == 'complete') ? $lastCheckTime->subMinutes($coverTimeRange) : $lastStartTime ;
+                $start = $useLastEnd ? $lastCheckTime->subMinutes($coverTimeRange) : $lastStartTime;
             }
 
             // 如果上一筆拉單失敗，使用自動補單，並檢查開始時間，取得比較早的開始時間
@@ -425,8 +429,11 @@ class GrabberLog
             }
         }
 
-        // 若拉單間距時間過長則只拉長區間單位，拉不完的下次排程繼續拉，若小於長區間則直接抓到現在
-        if ($end->diffInMinutes($start) >= $longTimeRang) {
+        // start 晚於 end 代表設定衝突 (例如 bufferNowMin > pastMin)，回傳空區間，避免抓到未來或反轉的區間
+        if ($start->gte($end)) {
+            $end = $start->copy();
+        } elseif ($start->diffInMinutes($end, false) >= $longTimeRang) {
+            // 若拉單間距時間過長則只拉長區間單位，拉不完的下次排程繼續拉
             $end = $start->copy()->addMinutes($longTimeRang);
         }
 
