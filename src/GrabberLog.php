@@ -424,7 +424,7 @@ class GrabberLog
             }
 
             // 如果上一筆拉單失敗，使用自動補單，並檢查開始時間，取得比較早的開始時間
-            if ($lastLog["status"] == "fail") {
+            if (($lastLog["status"] ?? '') == "fail") {
                 $start = ($lastStartTime < $start) ? $lastStartTime : $start;
             }
         }
