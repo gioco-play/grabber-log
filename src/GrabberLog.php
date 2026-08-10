@@ -340,7 +340,7 @@ class GrabberLog
         // 額外條件
         $mongoFilter = array_merge($mongoFilter, $filter);
 
-        $lastLog = $this->grabberDb->fetchAll($this->collectionName, $mongoFilter, ['sort' => ['_id' => -1]]);
+        $lastLog = $this->grabberDb->fetchAll($this->collectionName, $mongoFilter, ['sort' => ['_id' => -1], 'limit' => 1]);
         $lastLog = (!empty($lastLog[0])) ? $lastLog[0] : null;
         $this->lastLogTmp = $lastLog;
         return $lastLog;
