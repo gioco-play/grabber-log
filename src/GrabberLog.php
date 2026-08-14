@@ -3,19 +3,16 @@ declare(strict_types=1);
 namespace GiocoPlus\GrabberLog;
 
 use Carbon\Carbon;
-use GiocoPlus\Mongodb\MongoDb;
 use GiocoPlus\PrismPlus\Repository\DbManager;
-use Hyperf\Di\Annotation\Inject;
 use Hyperf\Utils\ApplicationContext;
 use MongoDB\BSON\UTCDateTime;
 
 class GrabberLog
 {
     /**
-     * @Inject()
      * @var DbManager
      */
-    protected $dbManager;
+    private $dbManager;
 
     protected $collectionName = "grab_jobs";
 
