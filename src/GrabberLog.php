@@ -5,15 +5,17 @@ namespace GiocoPlus\GrabberLog;
 use Carbon\Carbon;
 use GiocoPlus\Mongodb\MongoDb;
 use GiocoPlus\PrismPlus\Repository\DbManager;
+use Hyperf\Di\Annotation\Inject;
 use Hyperf\Utils\ApplicationContext;
 use MongoDB\BSON\UTCDateTime;
 
 class GrabberLog
 {
     /**
-     * @var MongoDb
+     * @Inject()
+     * @var DbManager
      */
-    protected $grabberDb;
+    protected $dbManager;
 
     protected $collectionName = "grab_jobs";
 
@@ -93,7 +95,7 @@ class GrabberLog
         if (! ApplicationContext::getContainer()->has(DbManager::class)) {
             throw new \Exception('Please make sure if there is "DbManager" in the container');
         }
-        $this->grabberDb = ApplicationContext::getContainer()->get(DbManager::class)->grabberDb();
+        $this->dbManager = ApplicationContext::getContainer()->get(DbManager::class);
 
         $this->vendorCode = $vendorCode;
 
@@ -175,7 +177,7 @@ class GrabberLog
             ]);
         }
 
-        $this->grabberId = $this->grabberDb->insert($this->collectionName, array_merge(
+        $this->grabberId = $this->dbManager->grabberDb()->insert($this->collectionName, array_merge(
             $defaultData,
             $extraParams,
             [
@@ -286,7 +288,7 @@ class GrabberLog
             $grabberUpdateField['exec_time'] = $execTime;
         }
 
-        $this->grabberDb->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
+        $this->dbManager->grabberDb()->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
             $grabberUpdateField,
             $extraParams
         ));
@@ -310,7 +312,7 @@ class GrabberLog
             $updateField['exec_time'] = $execTime;
         }
 
-        $this->grabberDb->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
+        $this->dbManager->grabberDb()->updateRow($this->collectionName, ["_id" => $this->grabberId], array_merge(
             $updateField,
             $extraParams
         ));
@@ -340,7 +342,7 @@ class GrabberLog
         // 額外條件
         $mongoFilter = array_merge($mongoFilter, $filter);
 
-        $lastLog = $this->grabberDb->fetchAll($this->collectionName, $mongoFilter, ['sort' => ['_id' => -1], 'limit' => 1]);
+        $lastLog = $this->dbManager->grabberDb()->fetchAll($this->collectionName, $mongoFilter, ['sort' => ['_id' => -1], 'limit' => 1]);
         $lastLog = (!empty($lastLog[0])) ? $lastLog[0] : null;
         $this->lastLogTmp = $lastLog;
         return $lastLog;
