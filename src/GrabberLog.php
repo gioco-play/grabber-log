@@ -4,6 +4,7 @@ namespace GiocoPlus\GrabberLog;
 
 use Carbon\Carbon;
 use GiocoPlus\PrismPlus\Repository\DbManager;
+use GiocoPlus\PrismPlus\Service\CacheService;
 use Hyperf\Utils\ApplicationContext;
 use MongoDB\BSON\UTCDateTime;
 
@@ -33,36 +34,6 @@ class GrabberLog
      * @var string 注單類型
      */
     private $recordType;
-
-    /**
-     * @var string
-     */
-    private $discordWebhookUrl;
-
-    /**
-     * @var string
-     */
-    private $telegramBotToken;
-
-    /**
-     * @var string
-     */
-    private $telegramChatId;
-
-    /**
-     * @var int|null Telegram Super Group Topic ID (message_thread_id)
-     */
-    private $telegramTopicId;
-
-    /**
-     * @var bool
-     */
-    private $enableTelegram;
-
-    /**
-     * @var bool
-     */
-    private $enableDiscord;
 
     /**
      * @var int 錯誤幾次發送通知
@@ -101,21 +72,6 @@ class GrabberLog
         $this->operatorCode = $options['operator_code'] ?? '';
 
         $this->failCountNotify = intval($options['fail_count_notify'] ?? 0);
-
-        // 根據是否有各平台 token 判斷是否發送通知
-        if (! empty(env("DISCORD_WEBHOOK_URL"))) {
-            $this->enableDiscord = true;
-            $this->discordWebhookUrl = env("DISCORD_WEBHOOK_URL");
-        }
-        if (! empty(env("TELEGRAM_BOT_TOKEN")) && ! empty(env("TELEGRAM_CHAT_ID"))) {
-            $this->enableTelegram = true;
-            $this->telegramBotToken = env("TELEGRAM_BOT_TOKEN");
-            $this->telegramChatId = env("TELEGRAM_CHAT_ID");
-            // 讀取 Telegram 討論區 (Topic) 的子主題 ID (message_thread_id)
-            if (! empty(env("TELEGRAM_TOPIC_ID"))) {
-                $this->telegramTopicId = intval(env("TELEGRAM_TOPIC_ID"));
-            }
-        }
     }
 
 //    /**
@@ -201,7 +157,8 @@ class GrabberLog
             $maintain = $options['maintain'];
         }
 
-        if ($maintain === false && ($this->enableDiscord || $this->enableTelegram)) {
+        $telegram = $maintain ? null : $this->telegramConfig();
+        if ($telegram !== null) {
             $failCount = 1;
             $lastLog = [];
             if (empty($this->lastLogTmp)) {
@@ -255,17 +212,9 @@ class GrabberLog
 
 
                 if ($sendNotify) {
-                    if ($this->enableTelegram) {
-                        co(function () use ($message) {
-                            $this->sendTelegram($message);
-                        });
-                    }
-
-                    if ($this->enableDiscord) {
-                        co(function () use ($message) {
-                            $this->sendDiscord($message);
-                        });
-                    }
+                    co(function () use ($telegram, $message) {
+                        $this->sendTelegram($telegram, $message);
+                    });
                 }
             }
 
@@ -443,22 +392,41 @@ class GrabberLog
     }
 
     /**
+     * 取 Telegram 設定：global_params {code: 'gfapi_telegram', params: {v2: {topics: {fetch_orders: {token, chat_id, thread_id}}}}}
+     * 未設定或讀取失敗回傳 null (不通知、不計 fail_count)
+     *
+     * @return array|null
+     */
+    private function telegramConfig(): ?array
+    {
+        try {
+            $params = ApplicationContext::getContainer()->get(CacheService::class)->globalParams('gfapi_telegram');
+        } catch (\Throwable $e) {
+            var_dump("telegram config error :" . $e->getMessage());
+            return null;
+        }
+        $tg = $params['v2']['topics']['fetch_orders'] ?? null;
+        return (! empty($tg['token']) && ! empty($tg['chat_id'])) ? $tg : null;
+    }
+
+    /**
      * 發送 Telegram 訊息 (使用協程安全/非阻塞的 Guzzle Client)
      * 採用 MarkdownV2 parse_mode 並支援討論串 (Topic) 發送
      *
+     * @param array $telegram telegramConfig()
      * @param string $message
      */
-    private function sendTelegram(string $message) {
-        $apiUrl = "https://api.telegram.org/bot{$this->telegramBotToken}/sendMessage";
+    private function sendTelegram(array $telegram, string $message) {
+        $apiUrl = "https://api.telegram.org/bot{$telegram['token']}/sendMessage";
         $params = [
-            'chat_id' => $this->telegramChatId,
+            'chat_id' => $telegram['chat_id'],
             'parse_mode' => 'MarkdownV2',
             'text' => $message,
         ];
 
         // 若有設定主題/討論區 ID，則帶入對應參數
-        if (! empty($this->telegramTopicId)) {
-            $params['message_thread_id'] = $this->telegramTopicId;
+        if (! empty($telegram['thread_id'])) {
+            $params['message_thread_id'] = intval($telegram['thread_id']);
         }
 
         try {
@@ -470,29 +438,6 @@ class GrabberLog
             var_dump("telegram sendMessage curl :". json_encode($response->getBody()->getContents()));
         } catch (\Throwable $e) {
             var_dump("telegram sendMessage error :". $e->getMessage());
-        }
-    }
-
-    /**
-     * 發送 Discord Webhook 訊息 (使用協程安全/非阻塞的 Guzzle Client)
-     *
-     * @param string $message
-     */
-    private function sendDiscord(string $message)
-    {
-        $params = [
-            'content' => $message,
-        ];
-
-        try {
-            $clientFactory = ApplicationContext::getContainer()->get(\Hyperf\Guzzle\ClientFactory::class);
-            $client = $clientFactory->create(['timeout' => 10]);
-            $response = $client->post($this->discordWebhookUrl, [
-                'json' => $params
-            ]);
-            var_dump("discord textMessage curl :". json_encode($response->getBody()->getContents()));
-        } catch (\Throwable $e) {
-            var_dump("discord textMessage error :". $e->getMessage());
         }
     }
 

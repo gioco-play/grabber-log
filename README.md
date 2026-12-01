@@ -3,7 +3,7 @@
 - [GrabberLog](#grabberlog)
   * [初始化](#初始化)
     + [參數說明](#參數說明)
-  * [環境變數設定](#環境變數設定)
+  * [通知設定](#通知設定)
   * [紀錄開始](#紀錄開始)
     + [參數說明](#參數說明-1)
   * [紀錄結束 (成功)](#紀錄結束-成功)
@@ -50,21 +50,14 @@ $grabberLog = new GrabberLog($vendorCode, $options);
 
 ---
 
-## 環境變數設定
-若要啟用第三方平台通知，請在 `.env` 中設定以下變數：
+## 通知設定
+失敗通知僅發送 Telegram，設定讀取 global_params `gfapi_telegram` 的 `v2.topics.fetch_orders`（未設定 `token` / `chat_id` 時不通知）：
 
-```env
-# 環境標記
-SERVICE_ENV=local
-
-# Discord 通知 (選填)
-DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
-
-# Telegram 通知 (選填)
-TELEGRAM_BOT_TOKEN=123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ
-TELEGRAM_CHAT_ID=-100123456789
-TELEGRAM_TOPIC_ID=12  # Super Group 子主題/討論串 ID (選填)
+```json
+{"v2": {"topics": {"fetch_orders": {"name": "v2 排程拉單", "token": "<bot token>", "chat_id": "-100...", "thread_id": 23}}}}
 ```
+
+`.env` 的 `SERVICE_ENV` 為通知內的環境標記（未設定預設為 `unknown`）。
 
 ---
 
@@ -110,7 +103,7 @@ $grabberLog->fail($extraParams, $options);
 
 | 參數            | 類型           | 說明                                 |
 |---------------|--------------|------------------------------------|
-| error_message | string (500) | 若有此參數，將在發送通知（Telegram / Discord）時，將錯誤訊息一併送出 |
+| error_message | string (500) | 若有此參數，將在發送 Telegram 通知時，將錯誤訊息一併送出 |
 
 **$options**
 > 參數皆為選填
