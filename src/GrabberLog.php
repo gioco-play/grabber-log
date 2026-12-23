@@ -206,8 +206,7 @@ class GrabberLog
                 $message .= "\n\n";
 
                 // 限制錯誤訊息長度，避免通知過長
-                $errorMsg = $extraParams['error_message'] ?? ($extraParams['error']['msg'] ?? '');
-                $errorMsg = mb_substr($errorMsg, 0, 500); // 限制 500 字元 (用 mb_ 避免切斷 UTF-8 導致 json_encode 失敗)
+                $errorMsg = mb_substr($this->errorText($extraParams), 0, 500); // 限制 500 字元 (用 mb_ 避免切斷 UTF-8 導致 json_encode 失敗)
                 $message .= sprintf("```\n%s```", $this->escapeCode($errorMsg));
 
 
@@ -389,6 +388,20 @@ class GrabberLog
             "start" => $start,
             "end" => $end
         ];
+    }
+
+    /**
+     * 從 fail() 的參數取出通知要顯示的錯誤內容
+     * 各 service 傳法不一：error_message、error.msg、error.log、error 為字串、result (廠商回應)
+     */
+    private function errorText(array $params): string
+    {
+        $error = $params['error_message'] ?? $params['error'] ?? $params['result'] ?? '';
+        if (is_array($error)) {
+            $error = $error['msg'] ?? $error['log'] ?? $error;
+        }
+
+        return is_string($error) ? $error : (string) json_encode($error, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 
     /**
